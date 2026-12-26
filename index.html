@@ -5,14 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ooosimulation</title>
   <link rel="icon" type="image/png" href="favicon2.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="preload" href="PressStart2P-Regular.ttf" as="font" type="font/ttf" crossorigin>
 
   <style>
+    @font-face { font-family: 'Press Start 2P'; src: url('PressStart2P-Regular.ttf') format('truetype'); font-display: swap; }
     body {
       margin: 0;
-      font-family: 'Press Start 2P', cursive;
+      font-family: 'Press Start 2P', monospace;
       color: white;
       text-align: center;
       min-height: 100vh;
@@ -72,11 +71,11 @@
 
     /* ==== 게임 전용 CSS ==== */
     #gameWrapper { 
-        width: 100%; max-width: 550px; margin: 20px auto 0; 
+        width: calc(100% - 8px); max-width: 550px; margin: 20px auto 0;
         background-color: #000;
         border: 4px solid #FFF; 
         border-radius: 10px;
-        font-family: 'Press Start 2P', cursive;
+        font-family: 'Press Start 2P', monospace;
         box-shadow: 0 0 20px rgba(255,255,255,0.15);
         overflow: hidden; 
     }
@@ -92,7 +91,8 @@
     .title-vs { font-size: 14px; color: #FFFFFF; }
     .title-right { font-size: 18px; color: #88CCFF; text-shadow: 2px 2px 0 #000; } 
     
-    #gameCanvas { 
+    #arena { position: relative; width: 100%; }
+    #gameCanvas {
         background-color: #000; 
         display: block; 
         width: 100%; height: auto; aspect-ratio: 1/1; 
@@ -105,7 +105,7 @@
         margin-top: 0; 
         padding: 15px 10px 10px; 
         border-top: 2px solid #555; 
-        font-family: 'Press Start 2P', cursive; 
+        font-family: 'Press Start 2P', monospace;
         color: #FFF; text-align: center; 
         display: flex; flex-direction: column; 
         line-height: 1.5; 
@@ -114,11 +114,12 @@
     
     .status-hp { font-size: 11px; margin-bottom: 5px; text-shadow: 1px 1px 0 #000; }
     .status-effects { font-size: 9px; color: #CCC; }
+    .normal { color: #555; }
     
     #startOverlay { 
         position: absolute; 
-        top: 60px; 
-        left: 0; width: 100%; height: calc(100% - 115px); 
+        inset: 0; width: 100%; height: 100%;
+        font: inherit; padding: 0; touch-action: manipulation;
         background-color: rgba(0, 0, 0, 0.9); 
         display: flex; flex-direction: column; align-items: center; justify-content: center; 
         z-index: 10; 
@@ -132,11 +133,7 @@
     }
     .start-sub { color: #BBB; font-size: 12px; margin-top: 20px; text-align: center; line-height: 1.5; padding: 0 10px;}
     
-    .pc-only { 
-        color: #FF6666; font-size: 14px; margin-top: 30px; letter-spacing: 1px; 
-        animation: none; 
-    }
-    
+    .touch-only, #touchControls { display: none; }
     .controls-info { 
         color: #AAFFAA; font-size: 12px; margin-top: 30px; line-height: 2; 
         background-color: rgba(255,255,255,0.05); 
@@ -151,7 +148,6 @@
       .faq-answer { font-size: 12px; line-height: 1.9; }
       .title-left, .title-right { font-size: 14px; }
       .start-text { font-size: 14px; }
-      .pc-only { font-size: 10px; }
       .controls-info { font-size: 9px; }
     }
     @media (max-width: 480px) {
@@ -163,6 +159,104 @@
     }
     @media (prefers-reduced-motion: reduce) {
       .shooting-star { animation: none !important; opacity: 0.4; }
+    }
+
+    /* Keep the arena clear of both thumbs, including on short landscape screens. */
+    @media (any-pointer: coarse) {
+      .desktop-only { display: none; }
+      .touch-only { display: block; }
+      #gameDetails[open] > .faq-answer {
+        display: flex; align-items: center; min-height: 100svh; margin: 0;
+      }
+      #gameWrapper {
+        --pad: clamp(104px, min(31vw, 19svh), 142px);
+        --attack: calc(var(--pad) * .82);
+        --field: min(550px, 100vw - 36px, 100svh - var(--pad) - 178px);
+        margin: 0 auto;
+        max-width: min(550px, max(2 * var(--pad) + 96px, var(--field)));
+        background: #090f1f;
+        -webkit-user-select: none; user-select: none;
+        -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+      }
+      #gameContainer { max-width: max(200px, var(--field)); margin: auto; background: #000; }
+      #titleBar { line-height: 1.3; letter-spacing: 0; padding: 12px 0; border-color: #29354c; }
+      .title-left, .title-right, .title-vs { font-size: clamp(8px, var(--field) / 29, 15px); }
+      #statusBar {
+        font-size: clamp(8px, var(--field) / 36, 12px);
+        line-height: 1.5; padding: 8px 0; border-color: #29354c;
+      }
+      .status-hp, .status-effects { display: grid; grid-template-columns: 1fr 1fr; font-size: inherit; }
+      .status-effects { font-size: .9em; min-height: 3em; }
+      .status-effects .normal { color: #8e9cb3; }
+      .status-hp { white-space: nowrap; }
+      #gameCanvas { touch-action: manipulation; }
+      .start-text { font-size: clamp(11px, var(--field) / 22, 20px); }
+      .start-text::before {
+        content: ''; display: block; margin: 0 auto 18px;
+        width: 1.6em; height: 2.2em; background: #42ed70;
+        clip-path: polygon(0 0,25% 0,25% 12%,50% 12%,50% 25%,75% 25%,75% 38%,100% 38%,100% 62%,75% 62%,75% 75%,50% 75%,50% 88%,25% 88%,25% 100%,0 100%);
+      }
+      .start-sub { font-size: clamp(8px, var(--field) / 35, 12px); line-height: 2.1; color: #becee8; }
+      #touchControls {
+        display: grid; grid-template-columns: var(--pad) 1fr var(--pad);
+        align-items: center; justify-items: center;
+        padding: 14px clamp(6px, 2.5vw, 16px) 18px; border-top: 2px solid #29354c;
+        touch-action: none;
+      }
+      #touchControls button {
+        font: inherit; cursor: pointer; color: white; padding: 0;
+        display: grid; place-items: center; align-content: center;
+        touch-action: none; -webkit-appearance: none; appearance: none;
+      }
+      #movePad {
+        width: var(--pad); height: var(--pad); position: relative;
+        display: grid; place-items: center; touch-action: none;
+        border-radius: 50%; background: #111d32; box-shadow: inset 0 0 0 2px #475b79;
+      }
+      #movePad svg { position: absolute; width: 100%; fill: #adbfda; }
+      #moveKnob {
+        width: 46%; height: 46%; border-radius: 50%; background: #22cc44;
+        box-shadow: inset 0 0 0 3px #147a28, inset 0 6px #6cea82, 0 4px #072f1c;
+      }
+      #touchControls #restartButton {
+        min-width: 50px; min-height: 54px; gap: 8px; background: none;
+        color: #adbfda; font-size: 7px; border: 0;
+      }
+      #restartButton:disabled { visibility: hidden; }
+      #restartButton:active { transform: translateY(2px); }
+      #touchControls #attackButton {
+        width: var(--attack); height: var(--attack); border-radius: 50%;
+        border: 3px solid #e2c8ff; font-size: calc(var(--attack) * .101);
+        background: #7832c4; box-shadow: inset 0 4px #a763eb, 0 5px #431779;
+        text-shadow: 1px 2px #2b0d55; gap: 4px; line-height: 1.4;
+      }
+      #attackButton img {
+        width: calc(var(--attack) * .46); aspect-ratio: 1; image-rendering: pixelated;
+        pointer-events: none; filter: brightness(1.4) drop-shadow(1px 2px #47126c);
+      }
+      #attackButton:active, #attackButton[data-state="charging"] { transform: translateY(3px); filter: brightness(1.25); }
+      #attackButton[data-state="cooldown"] { filter: grayscale(.75) brightness(.85); }
+    }
+    @media (any-pointer: coarse) and (min-width: 480px) and (min-aspect-ratio: 6/5) {
+      #gameWrapper {
+        --pad: clamp(94px, 17vw, 146px);
+        --field: min(550px, 100vw - 2 * var(--pad) - 96px, 100svh - 114px);
+        display: grid; grid-template-columns: 1fr max(180px, var(--field)) 1fr;
+        grid-template-rows: 1fr 2fr; place-items: center;
+        max-width: calc(var(--field) + 2 * var(--pad) + 138px);
+      }
+      #gameContainer { grid-area: 1 / 2 / 3 / 3; }
+      #titleBar { padding: 8px 0; }
+      #statusBar { padding: 5px 0; }
+      #touchControls { display: contents; }
+      #movePad { grid-area: 1 / 1 / 3 / 2; }
+      #restartButton { grid-area: 1 / 3; }
+      #attackButton { grid-area: 2 / 3; }
+    }
+    @media (any-pointer: coarse) and (max-height: 360px),
+           (any-pointer: coarse) and (max-width: 479px) and (max-height: 510px) {
+      .role-label { display: none; }
+      .title-left, .title-right, .title-vs { font-size: 10px; }
     }
   </style>
 </head>
@@ -186,18 +280,39 @@
           <div id="gameWrapper">
             <div id="gameContainer">
                 <div id="titleBar">
-                    <div class="title-left">STICK (YOU)</div>
+                    <div class="title-left">STICK<span class="role-label"> (YOU)</span></div>
                     <div class="title-vs">VS</div>
-                    <div class="title-right">ANGLER (CPU)</div>
+                    <div class="title-right">ANGLER<span class="role-label"> (CPU)</span></div>
                 </div>
-                <div id="startOverlay">
-                    <div class="start-text">CLICK TO START</div>
-                    <div class="start-sub">Stick VS Angler</div>
-                    <div class="pc-only">* CURRENTLY PC ONLY *</div>
-                    <div class="controls-info">[WASD]: Move<br><br>[J]: Auto-Charge Attack<br><br>[R]: Restart</div>
+                <div id="arena">
+                    <canvas id="gameCanvas" width="550" height="550"></canvas>
+                    <button id="startOverlay" type="button">
+                        <span class="start-text desktop-only">CLICK TO START</span>
+                        <span class="start-sub desktop-only">Stick VS Angler</span>
+                        <span class="controls-info desktop-only">[WASD]: Move<br><br>[J]: Auto-Charge Attack<br><br>[R]: Restart</span>
+                        <span class="start-text touch-only">TAP TO START</span>
+                        <span class="start-sub touch-only">Drag the stick to move<br>Tap ATTACK to auto-charge</span>
+                    </button>
                 </div>
-                <canvas id="gameCanvas" width="550" height="550"></canvas>
                 <div id="statusBar"></div>
+            </div>
+            <div id="touchControls" role="group" aria-label="Touch controls">
+                <div id="movePad" role="group" aria-label="Drag to move">
+                    <svg viewBox="0 0 100 100" aria-hidden="true">
+                        <path d="M42 17h16l-8-9z M42 83h16l-8 9z M17 42v16l-9-8z M83 42v16l9-8z"/>
+                    </svg>
+                    <div id="moveKnob"></div>
+                </div>
+                <button type="button" id="restartButton" disabled>
+                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <path d="M4 4v7h7M4.5 10a8 8 0 1 1 1 7"/>
+                    </svg>
+                    RESTART
+                </button>
+                <button type="button" id="attackButton" aria-label="Auto-charge attack">
+                    <img id="stickImg" src="knockback stick.gif" alt="" draggable="false" onerror="this.hidden = true">
+                    <span id="attackLabel">ATTACK</span>
+                </button>
             </div>
           </div>
         </div>
@@ -336,7 +451,7 @@
     // ===== GAME SCRIPT =====
     const canvas = document.getElementById("gameCanvas"), ctx = canvas.getContext("2d");
     const loadImg = s => { let i = new Image(); i.src = s; return i; };
-    const stickImg = loadImg("knockback stick.gif"), fishBucketImg = loadImg('fish bucket.png'), snowImg = loadImg('snow.png'), lavaImg = loadImg('lava.png');
+    const stickImg = document.getElementById('stickImg'), fishBucketImg = loadImg('fish bucket.png'), snowImg = loadImg('snow.png'), lavaImg = loadImg('lava.png');
     const fishingImg = loadImg('fishing.png'), fishing2Img = loadImg('fishing2.png');
     
     const loadSnd = s => new Audio(s);
@@ -351,7 +466,11 @@
     const playCustomSound = o => { if(o){ o.currentTime=0; o.play().catch(e=>{}); } };
     const stopCustomSound = o => { if(o){ o.pause(); o.currentTime=0; } };
     const playEffectSound = o => { if(o){ let c = o.cloneNode(true); c.volume=1.0; c.play().catch(e=>{}); } };
-    const initAudio = () => { if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); };
+    function initAudio() {
+        const Context = window.AudioContext || window.webkitAudioContext;
+        if (!audioCtx && Context) audioCtx = new Context();
+        if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
+    }
 
     function playSound(type) {
         if(!audioCtx) return null;
@@ -366,12 +485,12 @@
 
     const defaultSpeed = 2.5, MAX_HP = 100, COLLISION_DMG = 0.7; 
     let frameCount = 0, particles = [], projectiles = [], pools = [], hitStopTimer = 0, collisionCooldown = 0; 
-    let isStarted = false, startDelayTimer = 250; 
-    let animationId = null;
+    let isStarted = false, startDelayTimer = 250;
 
     let lastTime = 0;
     let accumulator = 0;
     const LOGIC_HZ = 165;
+    const STICK_COOLDOWN = 600;
     const logicStep = 1000 / LOGIC_HZ;
 
     let isGameOver = false;
@@ -381,6 +500,17 @@
     let unlockedAchievements = []; 
 
     const keys = { w: false, a: false, s: false, d: false };
+    const stick = { pointerId: null, x: 0, y: 0 };
+    const touchScreen = matchMedia('(any-pointer: coarse)');
+    const gameDetails = document.getElementById('gameDetails');
+    const gameWrapper = document.getElementById('gameWrapper');
+    const startOverlay = document.getElementById('startOverlay');
+    const movePad = document.getElementById('movePad');
+    const moveKnob = document.getElementById('moveKnob');
+    const attackButton = document.getElementById('attackButton');
+    const attackLabel = document.getElementById('attackLabel');
+    const restartButton = document.getElementById('restartButton');
+    const statusBar = document.getElementById('statusBar');
 
     const formatTime = ms => {
         let t = Math.floor(ms);
@@ -424,6 +554,18 @@
         }
     }
 
+    function drawStick() {
+        if (stickImg.naturalWidth) {
+            ctx.drawImage(stickImg, 5, -120, 110, 110);
+            return;
+        }
+        // Keep the weapon visible while the large animated sprite is loading.
+        for (let i = 0; i < 13; i++) {
+            ctx.fillStyle = i % 2 ? '#9a6ca8' : '#693674';
+            ctx.fillRect(12 + i * 7, -28 - i * 7, 11, 11);
+        }
+    }
+
     class Ball {
         constructor(x, y, color, darkColor, isBlue) {
             this.x=x; this.y=y; this.isBlue=isBlue; this.dx=isBlue?-defaultSpeed:defaultSpeed; this.dy=(isBlue?-defaultSpeed:defaultSpeed)*0.8;
@@ -445,13 +587,13 @@
             if(this.isDead) return;
             if(this.weapon==='knockback_stick') {
                 let bsa=this.angle+this.stickAngleOffset;
-                for(let t of this.swingTrails) { ctx.save(); ctx.globalAlpha=(t.life/15)*0.4; ctx.translate(this.x,this.y); ctx.rotate(t.angle); ctx.translate(0,35); ctx.rotate(Math.PI/4); ctx.drawImage(stickImg,5,-120,110,110); ctx.restore(); }
+                for(let t of this.swingTrails) { ctx.save(); ctx.globalAlpha=(t.life/15)*0.4; ctx.translate(this.x,this.y); ctx.rotate(t.angle); ctx.translate(0,35); ctx.rotate(Math.PI/4); drawStick(); ctx.restore(); }
                 ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(bsa); 
                 if(this.stickState==='charging') {
                     let cr=this.stickTimer/180; ctx.shadowColor="#B040FF"; ctx.shadowBlur=15+cr*30; ctx.beginPath(); ctx.arc(80,35,15+Math.random()*25*cr,0,Math.PI*2); ctx.fillStyle=`rgba(180,50,255,${cr*0.8})`; ctx.fill(); ctx.lineWidth=2;
                     for(let i=0;i<5;i++) { let ea=Math.random()*Math.PI*2, ed=70-cr*50; ctx.beginPath(); ctx.moveTo(80+Math.cos(ea)*ed, 35+Math.sin(ea)*ed); ctx.lineTo(80,35); ctx.strokeStyle=`rgba(220,100,255,${Math.random()*cr})`; ctx.stroke(); }
                 } else ctx.shadowBlur=0;
-                ctx.save(); ctx.translate(0,35); ctx.rotate(Math.PI/4); ctx.drawImage(stickImg,5,-120,110,110); ctx.restore();
+                ctx.save(); ctx.translate(0,35); ctx.rotate(Math.PI/4); drawStick(); ctx.restore();
                 ctx.fillStyle=this.color; ctx.strokeStyle=this.darkColor; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(45,35,12,0,Math.PI*2); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(45+(75-45)*this.freeHandLerp, -35+(35+35)*this.freeHandLerp, 12, 0, Math.PI*2); ctx.fill(); ctx.stroke(); ctx.restore(); 
             }
             ctx.save(); ctx.translate(this.x, this.y); 
@@ -459,7 +601,7 @@
             ctx.save(); ctx.rotate(this.angle); ctx.beginPath(); ctx.arc(0,0,this.radius,0,Math.PI*2); ctx.fillStyle=this.color; ctx.fill(); ctx.lineWidth=3; ctx.strokeStyle=this.darkColor; ctx.stroke(); ctx.closePath();
             if(this.burnTimer>0 && frameCount%10<5) { ctx.fillStyle="rgba(255,136,0,0.4)"; ctx.beginPath(); ctx.arc(0,0,this.radius,0,Math.PI*2); ctx.fill(); }
             
-            ctx.rotate(-this.angle); ctx.font="14px 'Press Start 2P', cursive"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.lineWidth=3; ctx.strokeStyle="#000"; let dHp=Math.ceil(Math.max(this.hp,0)); ctx.strokeText(dHp,0,0); ctx.fillStyle="#FFF"; ctx.fillText(dHp,0,0); ctx.restore(); 
+            ctx.rotate(-this.angle); ctx.font="14px 'Press Start 2P', monospace"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.lineWidth=3; ctx.strokeStyle="#000"; let dHp=Math.ceil(Math.max(this.hp,0)); ctx.strokeText(dHp,0,0); ctx.fillStyle="#FFF"; ctx.fillText(dHp,0,0); ctx.restore();
             ctx.restore(); 
             
             if(this.electrifiedTimer>0) {
@@ -546,19 +688,11 @@
 
             // =============== 1P (STICK) ===============
             if (!this.isBlue && !this.isKnockedBack && this.freezeTimer <= 0 && !this.isPinned) {
-                let ax = 0, ay = 0;
-                let speedMulti = (this.snowSlowTimer > 0 || this.slowTimer > 0) ? 0.45 : 1;
-                
-                if (keys.w) ay -= defaultSpeed * speedMulti;
-                if (keys.s) ay += defaultSpeed * speedMulti;
-                if (keys.a) ax -= defaultSpeed * speedMulti;
-                if (keys.d) ax += defaultSpeed * speedMulti;
-
-                if (ax !== 0 && ay !== 0) {
-                    let len = Math.hypot(ax, ay);
-                    ax = (ax / len) * defaultSpeed * speedMulti;
-                    ay = (ay / len) * defaultSpeed * speedMulti;
-                }
+                const speed = defaultSpeed * ((this.snowSlowTimer > 0 || this.slowTimer > 0) ? 0.45 : 1);
+                const x = stick.pointerId === null ? keys.d - keys.a : stick.x;
+                const y = stick.pointerId === null ? keys.s - keys.w : stick.y;
+                const scale = speed / Math.max(1, Math.hypot(x, y));
+                const ax = x * scale, ay = y * scale;
 
                 this.dx = ax;
                 this.dy = ay;
@@ -621,7 +755,7 @@
                     } else if (this.stickState === 'cooldown') {
                         this.stickTimer++;
                         if (this.stickTimer > 30) this.stickAngleOffset += (0 - this.stickAngleOffset) * 0.05;
-                        if (this.stickTimer > 600) { 
+                        if (this.stickTimer > STICK_COOLDOWN) {
                             this.stickState = 'idle';
                             this.stickTimer = 0;
                         }
@@ -768,6 +902,12 @@
     player2.dx = Math.cos(rsa+Math.PI)*defaultSpeed; player2.dy = Math.sin(rsa+Math.PI)*defaultSpeed; player2.angle = rsa+Math.PI;
 
     function resetGame() {
+        clearInput();
+        stopCustomSound(chargeSound);
+        for (const player of [player1, player2]) {
+            player.activePoisonSound?.pause();
+            player.activeFreezeSound?.pause();
+        }
         player1 = new Ball(100, 275, "#22CC44", "#147A28", false); player1.weapon = 'knockback_stick';
         player2 = new Ball(450, 275, "#88CCFF", "#4488CC", true);
         let ryo = (Math.random()-0.5)*350, rsa = (Math.random()-0.5)*Math.PI*0.8;
@@ -786,7 +926,6 @@
         finalClearTime = 0;
         gameStartTime = 0;
         unlockedAchievements = [];
-        keys.w = false; keys.a = false; keys.s = false; keys.d = false;
 
         startDelayTimer = 250;
         playCustomSound(readySound);
@@ -811,15 +950,16 @@
         }
     }
 
+    const cooldownSeconds = p => Math.ceil((STICK_COOLDOWN + 1 - p.stickTimer) / LOGIC_HZ);
     const getTags = p => {
         if(p.isDead) return "<span style='color:#555'>[DEAD]</span>"; let t=[];
         if(p.stickState==='charging') t.push("<span style='color:#FF5555'>[CHARGING]</span>");
-        if(p.stickState==='cooldown') t.push(`<span style='color:#FFaa00'>[CD: ${Math.ceil((600-p.stickTimer)/60)}s]</span>`);
+        if(p.stickState==='cooldown') t.push(`<span style='color:#FFaa00'>[CD: ${cooldownSeconds(p)}s]</span>`);
         if(p.isKnockedBack) t.push(`<span style='color:#FF0000'>[FLYING: ${p.bounceCount}]</span>`);
         if(p.electrifiedTimer>0) t.push("<span style='color:#FF0'>[ELECTRIFIED]</span>"); if(p.poisonTimer>0) t.push("<span style='color:#8F4'>[POISON]</span>");
         if(p.burnTimer>0) t.push("<span style='color:#F80'>[BURN]</span>"); if(p.freezeTimer>0) t.push("<span style='color:#8CF'>[FROZEN]</span>");
         else if(p.snowSlowTimer>0||p.slowTimer>0) t.push("<span style='color:#AAA'>[SLOW]</span>");
-        return t.length ? t.join(" ") : "<span style='color:#555'>[NORMAL]</span>";
+        return t.length ? t.join(" ") : "<span class='normal'>[NORMAL]</span>";
     };
 
     function updateLogic() {
@@ -842,6 +982,7 @@
 
         if ((player1.isDead || player2.isDead) && !isGameOver) {
             isGameOver = true;
+            clearInput();
             finalClearTime = performance.now() - gameStartTime;
             isWin = player2.isDead && !player1.isDead;
 
@@ -855,10 +996,34 @@
         }
     }
 
+    let lastStatus = '';
+    function renderStatus() {
+        const hp = p => p.isDead ? 'DEAD' : Math.ceil(Math.max(p.hp, 0));
+        const divider = '<span class="desktop-only"> &nbsp;|&nbsp; </span>';
+        const html = `<div class="status-hp">
+            <span><span class="role-label">Stick </span>HP: ${hp(player1)}</span>${divider}<span><span class="role-label">Angler </span>HP: ${hp(player2)}</span>
+        </div><div class="status-effects">
+            <span><span class="desktop-only">Stick: </span>${getTags(player1)}</span>${divider}<span><span class="desktop-only">Angler: </span>${getTags(player2)}</span>
+        </div>`;
+        if (html !== lastStatus) {
+            statusBar.innerHTML = html;
+            lastStatus = html;
+        }
+        const state = isGameOver ? 'over' : player1.stickState;
+        const label = state === 'cooldown' ? cooldownSeconds(player1) + 's'
+                    : state === 'charging' ? 'CHARGE' : 'ATTACK';
+        if (attackButton.dataset.state !== state) {
+            attackButton.dataset.state = state;
+            attackButton.disabled = isGameOver;
+        }
+        if (attackLabel.textContent !== label) attackLabel.textContent = label;
+    }
+
     function renderGraphics() {
+        renderStatus();
         if(isStarted && startDelayTimer>0) {
             ctx.clearRect(0,0,canvas.width,canvas.height); player1.draw(); player2.draw();
-            ctx.fillStyle="#FFF"; ctx.font="30px 'Press Start 2P', cursive"; ctx.textAlign="center"; ctx.textBaseline="middle";
+            ctx.fillStyle="#FFF"; ctx.font="30px 'Press Start 2P', monospace"; ctx.textAlign="center"; ctx.textBaseline="middle";
             if(Math.floor(startDelayTimer/20)%2===0) ctx.fillText("READY...", canvas.width/2, canvas.height/2);
             return; 
         }
@@ -869,10 +1034,6 @@
         for(let p of particles) { ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0, p.size*(p.life/30)), 0, Math.PI*2); ctx.fillStyle=p.color; ctx.fill(); ctx.closePath(); }
         ctx.restore(); 
 
-        let pt1 = player1.isDead?"<span style='color:#555'>DEAD</span>":Math.ceil(Math.max(player1.hp,0));
-        let pt2 = player2.isDead?"<span style='color:#555'>DEAD</span>":Math.ceil(Math.max(player2.hp,0));
-        document.getElementById("statusBar").innerHTML = `<div class="status-hp">Stick HP: ${pt1} &nbsp;&nbsp;|&nbsp;&nbsp; Angler HP: ${pt2}</div><div class="status-effects">Stick: ${getTags(player1)} &nbsp;&nbsp;|&nbsp;&nbsp; Angler: ${getTags(player2)}</div>`;
-        
         let currentTimeText = "00:00.00";
         if (isStarted && startDelayTimer <= 0) {
             if (!isGameOver) {
@@ -881,26 +1042,26 @@
             } else {
                 currentTimeText = formatTime(finalClearTime);
             }
-            ctx.fillStyle="#FFF"; ctx.font="16px 'Press Start 2P', cursive"; ctx.textAlign="center"; ctx.textBaseline="top";
+            ctx.fillStyle="#FFF"; ctx.font="16px 'Press Start 2P', monospace"; ctx.textAlign="center"; ctx.textBaseline="top";
             ctx.fillText(currentTimeText, canvas.width/2, 15);
         }
 
         if (isGameOver) {
             ctx.fillStyle="rgba(0,0,0,0.5)";
             ctx.fillRect(0,0,canvas.width,canvas.height);
-            ctx.fillStyle="#FFF"; ctx.font="40px 'Press Start 2P', cursive"; ctx.textAlign="center"; ctx.textBaseline="middle";
+            ctx.fillStyle="#FFF"; ctx.font="40px 'Press Start 2P', monospace"; ctx.textAlign="center"; ctx.textBaseline="middle";
             
             if (isWin) {
                 ctx.fillText("YOU WIN!", canvas.width/2, canvas.height/2 - 60);
-                ctx.font="15px 'Press Start 2P', cursive";
+                ctx.font="15px 'Press Start 2P', monospace";
                 ctx.fillText("CLEAR TIME: " + formatTime(finalClearTime), canvas.width/2, canvas.height/2 - 10);
 
                 if (unlockedAchievements.length > 0) {
-                    ctx.font="12px 'Press Start 2P', cursive";
+                    ctx.font="12px 'Press Start 2P', monospace";
                     ctx.fillStyle="#FFD700"; 
                     ctx.fillText("- ACHIEVEMENTS -", canvas.width/2, canvas.height/2 + 30);
                     
-                    ctx.font="10px 'Press Start 2P', cursive";
+                    ctx.font="10px 'Press Start 2P', monospace";
                     for(let i=0; i<unlockedAchievements.length; i++) {
                         ctx.fillText("[ " + unlockedAchievements[i] + " ]", canvas.width/2, canvas.height/2 + 55 + (i*18));
                     }
@@ -909,10 +1070,10 @@
                 ctx.fillText("GAME OVER", canvas.width/2, canvas.height/2 - 20);
             }
 
-            ctx.font="12px 'Press Start 2P', cursive";
+            ctx.font="12px 'Press Start 2P', monospace";
             ctx.fillStyle="#AAA";
             if (Math.floor(Date.now() / 500) % 2 === 0) {
-                ctx.fillText("CLICK OR PRESS 'R' TO RESTART", canvas.width/2, canvas.height/2 + 130);
+                ctx.fillText(touchScreen.matches ? "TAP TO RESTART" : "CLICK OR PRESS 'R' TO RESTART", canvas.width/2, canvas.height/2 + 130);
             }
         }
     }
@@ -933,67 +1094,120 @@
 
         renderGraphics();
 
-        animationId = requestAnimationFrame(animate);
+        requestAnimationFrame(animate);
     };
 
-    window.addEventListener('keydown', e => {
-        let k = e.key.toLowerCase();
-        
-        if (k === 'z') k = 'w';
-        if (k === 'q') k = 'a';
-
-        if(['w','a','s','d'].includes(k)) keys[k] = true;
-
-        if (k === 'r' || k === 'ㄱ' || e.code === 'KeyR') {
-            if (isStarted) {
-                resetGame();
-            }
+    function centerGame() {
+        if (touchScreen.matches && gameDetails.open) {
+            gameWrapper.scrollIntoView({ block: 'center', behavior: 'instant' });
         }
+    }
 
-        if (k === 'j') {
-            const overlay = document.getElementById("startOverlay");
-            if (overlay && overlay.offsetParent !== null) {
-                if (!isStarted) {
-                    overlay.style.display = "none";
-                    isStarted = true;
-                    initAudio();
-                    lastTime = performance.now();
-                    startDelayTimer = 250;
-                    playCustomSound(readySound); 
-                    if(!animationId) animationId = requestAnimationFrame(animate);
-                } else {
-                    if(player1.stickState === 'idle' && !isGameOver) player1.triggerAttack = true;
-                }
-            } else if (isStarted) {
-                if (!isGameOver && player1.stickState === 'idle') {
-                    player1.triggerAttack = true;
-                }
-            }
+    function startGame() {
+        if (isStarted || !gameDetails.open) return;
+        startOverlay.style.display = 'none';
+        restartButton.disabled = false;
+        isStarted = true;
+        initAudio();
+        lastTime = performance.now();
+        playCustomSound(readySound);
+        centerGame();
+        requestAnimationFrame(animate);
+    }
+
+    function attack() {
+        if (!isStarted) return startGame();
+        if (!isGameOver && player1.stickState === 'idle') player1.triggerAttack = true;
+    }
+
+    function moveStick(event) {
+        if (event.pointerId !== stick.pointerId) return;
+        const box = movePad.getBoundingClientRect();
+        const dx = event.clientX - box.left - box.width / 2;
+        const dy = event.clientY - box.top - box.height / 2;
+        const radius = box.width * .29;
+        const distance = Math.hypot(dx, dy);
+        // Ignore small thumb jitter, then ramp up to keyboard speed at the rim.
+        const strength = Math.min(1, Math.max(0, (distance / radius - .16) / .84));
+        stick.x = dx / (distance || 1) * strength;
+        stick.y = dy / (distance || 1) * strength;
+        moveKnob.style.transform = `translate(${stick.x * radius}px, ${stick.y * radius}px)`;
+    }
+
+    function releaseStick() {
+        const id = stick.pointerId;
+        stick.pointerId = null;
+        stick.x = stick.y = 0;
+        moveKnob.style.transform = '';
+        if (id !== null && movePad.hasPointerCapture(id)) movePad.releasePointerCapture(id);
+    }
+
+    function clearInput() {
+        releaseStick();
+        keys.w = keys.a = keys.s = keys.d = false;
+        player1.triggerAttack = false;
+    }
+
+    movePad.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || stick.pointerId !== null || isGameOver) return;
+        event.preventDefault();
+        startGame();
+        stick.pointerId = event.pointerId;
+        movePad.setPointerCapture(event.pointerId);
+        moveStick(event);
+    });
+    movePad.addEventListener('pointermove', moveStick);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        movePad.addEventListener(type, event => {
+            if (event.pointerId === stick.pointerId) releaseStick();
+        });
+    }
+
+    startOverlay.addEventListener('click', startGame);
+    attackButton.addEventListener('pointerdown', event => {
+        if (event.button === 0) attack();
+    });
+    // Keyboard and assistive clicks have no preceding pointerdown.
+    attackButton.addEventListener('click', event => {
+        if (event.detail === 0) attack();
+    });
+    restartButton.addEventListener('click', resetGame);
+    window.addEventListener('blur', clearInput);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) clearInput();
+    });
+    gameDetails.addEventListener('toggle', () => {
+        if (gameDetails.open) centerGame();
+        else clearInput();
+    });
+    let layoutWidth = window.innerWidth;
+    window.addEventListener('resize', () => {
+        // Ignore browser toolbar height changes while scrolling the homepage.
+        if (layoutWidth === window.innerWidth) return;
+        layoutWidth = window.innerWidth;
+        if (touchScreen.matches && gameDetails.open) {
+            releaseStick();
+            centerGame();
         }
     });
 
-    window.addEventListener('keyup', e => {
-        let k = e.key.toLowerCase();
-        
-        if (k === 'z') k = 'w';
-        if (k === 'q') k = 'a';
-
-        if(['w','a','s','d'].includes(k)) keys[k] = false;
+    function movementKey(event) {
+        const k = event.key.toLowerCase();
+        return k === 'z' ? 'w' : k === 'q' ? 'a' : k;
+    }
+    window.addEventListener('keydown', event => {
+        if (!gameDetails.open) return;
+        const k = movementKey(event);
+        if (Object.hasOwn(keys, k)) keys[k] = true;
+        if (isStarted && (k === 'r' || k === 'ㄱ' || event.code === 'KeyR')) resetGame();
+        if (k === 'j') attack();
+    });
+    window.addEventListener('keyup', event => {
+        const k = movementKey(event);
+        if (Object.hasOwn(keys, k)) keys[k] = false;
     });
 
-    document.getElementById("startOverlay").addEventListener('click', function(e) {
-        if(!isStarted) {
-            e.preventDefault();
-            this.style.display = "none";
-            isStarted = true;
-            initAudio();
-            lastTime = performance.now();
-            startDelayTimer = 250;
-            playCustomSound(readySound); 
-            if(!animationId) animationId = requestAnimationFrame(animate);
-        }
-    });
-
+    renderStatus();
     canvas.addEventListener('click', () => {
         if (isStarted && isGameOver) {
             resetGame(); 
