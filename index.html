@@ -210,7 +210,7 @@
   </div>
 
   <script src="battle/presentation.js?v=2"></script>
-  <script src="battle/backdrop.js?v=3"></script>
+  <script src="battle/backdrop.js?v=4"></script>
   <script src="battle/audio.js"></script>
   <script>
     // ===== ASCII 텍스트 (코드 들여쓰기 문제를 방지하고 완벽한 라인 정렬을 위해 배열로 수정) =====
@@ -778,7 +778,12 @@
                 
                 if(hw) {
                     if(this.isKnockedBack) {
-                        this.bounceCount--; if(!this.isInvincible) this.hp-=2; createHitEffect(this.x,this.y,"#FF5555",1.5); effects.play('heavyHit'); hitStopTimer=15;
+                        this.bounceCount--;
+                        if(!this.isInvincible) this.hp-=2;
+                        backdrop.knockbackWall(this, frameCount * logicStep);
+                        createHitEffect(this.x,this.y,"#FF5555",1.5);
+                        effects.play('heavyHit');
+                        hitStopTimer=15;
                         if(this.bounceCount<=0 || this.hp<=0) { this.isKnockedBack=false; let sp=Math.hypot(this.dx,this.dy); if(sp>0){ this.dx=(this.dx/sp)*cm*6; this.dy=(this.dy/sp)*cm*6; } }
                     } 
                 }
