@@ -88,7 +88,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="battle/battle.css">
+  <link rel="stylesheet" href="battle/battle.css?v=2">
 </head>
 <body>
   <div class="shooting-star star-1"></div>
@@ -107,7 +107,7 @@
       <details id="gameDetails">
         <summary><span class="play-mark" aria-hidden="true"></span>PLAYER VS ANGLER</summary>
         <dialog id="battle" aria-label="Player vs Angler">
-          <canvas id="grid" aria-hidden="true"></canvas>
+          <div id="grid" class="arena-backdrop" aria-hidden="true"></div>
           <div id="gameWrapper">
             <div class="toolbar">
               <button id="closeGame" type="button" aria-label="Close game" title="Close (Esc)">
@@ -209,7 +209,9 @@
     </div>
   </div>
 
-  <script src="battle/presentation.js"></script>
+  <script src="battle/presentation.js?v=2"></script>
+  <script src="battle/backdrop.js"></script>
+  <script src="battle/audio.js"></script>
   <script>
     // ===== ASCII 텍스트 (코드 들여쓰기 문제를 방지하고 완벽한 라인 정렬을 위해 배열로 수정) =====
     const asciiText = [
@@ -302,33 +304,22 @@
     const stickImg = document.getElementById('stickImg'), fishBucketImg = loadImg('fish bucket.png'), snowImg = loadImg('snow.png'), lavaImg = loadImg('lava.png');
     const fishingImg = loadImg('fishing.png'), fishing2Img = loadImg('fishing2.png');
     
-    const loadSnd = s => new Audio(s);
-    const chargeSound = loadSnd("spear charging.mp3"), hitSound = loadSnd("baseball.mp3"), swingSound = loadSnd("swing.mp3"), throwSound = loadSnd("through2.mp3"), breakSound = loadSnd("break2.mp3"), poisonSound = loadSnd("poison.mp3"), freezeSound = loadSnd("freeze.mp3");
-    const anglerMp3 = loadSnd('angler.mp3');
-    
-    const readySound = loadSnd("ready.mp3");
-    const fightSound = loadSnd("fight.mp3");
-
-    let audioCtx;
-    function playExternalSound(audioObj, vol) { if(!audioObj) return; let snd = audioObj.cloneNode(); snd.volume = vol; snd.play().catch(e => {}); }
-    const playCustomSound = o => { if(o){ o.currentTime=0; o.play().catch(e=>{}); } };
-    const stopCustomSound = o => { if(o){ o.pause(); o.currentTime=0; } };
-    const playEffectSound = o => { if(o){ let c = o.cloneNode(true); c.volume=1.0; c.play().catch(e=>{}); } };
-    function initAudio() {
-        const Context = window.AudioContext || window.webkitAudioContext;
-        if (!audioCtx && Context) audioCtx = new Context();
-        if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
-    }
-
-    function playSound(type) {
-        if(!audioCtx) return null;
-        let osc = audioCtx.createOscillator(), gain = audioCtx.createGain(), t = audioCtx.currentTime;
-        const setS = (ty, f1, f2, g1, g2, d) => { osc.type=ty; osc.frequency.setValueAtTime(f1,t); osc.frequency.exponentialRampToValueAtTime(f2,t+d); gain.gain.setValueAtTime(g1,t); gain.gain.exponentialRampToValueAtTime(g2,t+d); };
-        if(type==='hit') setS("sawtooth", 250, 50, 0.2, 0.01, 0.1);
-        else if(type==='bounce') setS("sine", 200, 80, 0.05, 0.001, 0.1);
-        else if(type==='heavyHit') setS("sawtooth", 120, 10, 0.5, 0.01, 0.4);
-        else if(type==='death') setS("square", 100, 10, 0.3, 0.01, 0.5);
-        osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(t+0.5); return null;
+    // The Shorts renderer draws 0–300 with 28px Arial Black and a 4px black stroke.
+    // Use the same rendered labels even on phones without that typeface.
+    const healthLabels = loadImg('battle/hp.webp');
+    function drawHealth(hp) {
+        if (healthLabels.naturalWidth && hp <= 300) {
+            ctx.drawImage(healthLabels, hp % 16 * 64, Math.floor(hp / 16) * 32, 64, 32, -32, -16, 64, 32);
+            return;
+        }
+        ctx.font = "900 28px 'Arial Black', sans-serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#000';
+        ctx.fillStyle = '#fff';
+        ctx.strokeText(hp, 0, 0);
+        ctx.fillText(hp, 0, 0);
     }
 
     const defaultSpeed = 2.5, CHARGE_TICKS = 180, COLLISION_DMG = 0.7;
@@ -355,6 +346,9 @@
     const battle = document.getElementById('battle');
     const matchTime = document.getElementById('matchTime');
     const iconEffect = createIconEffect();
+    const backdrop = new ArenaBackdropImpact(document.getElementById('grid'), canvas);
+    const gridMotion = createGridMotion(backdrop.element);
+    let backdropHit = null;
     const startOverlay = document.getElementById('startOverlay');
     const movePad = document.getElementById('movePad');
     const moveKnob = document.getElementById('moveKnob');
@@ -372,7 +366,7 @@
     };
 
     const spawnP = (x, y, c, sm, isD) => {
-        let cnt = isD ? 50 : 20 * sm; if(isD) playSound('death');
+        let cnt = isD ? 50 : 20 * sm; if(isD) effects.play('death');
         for(let i=0; i<cnt; i++) particles.push({ x, y, dx:(Math.random()-0.5)*(isD?15:12*sm), dy:(Math.random()-0.5)*(isD?15:12*sm), life:(isD?40:20)+Math.random()*(isD?30:15*sm), size:(Math.random()*(isD?6:4)+2)*sm, color:c||"#FFF" });
     };
     const createHitEffect = (x, y, c=null, sm=1) => spawnP(x,y,c,sm,false);
@@ -380,7 +374,7 @@
 
     class BucketProjectile {
         constructor(sx,sy,tx,ty,t,tye) { this.x=sx; this.y=sy; this.targetX=tx; this.targetY=ty; this.targetEnemy=t; this.type=tye; let a=Math.atan2(ty-sy,tx-sx); this.speed=5; this.dx=Math.cos(a)*5; this.dy=Math.sin(a)*5; this.spin=0; this.isDead=false; }
-        update() { this.x+=this.dx; this.y+=this.dy; this.spin+=0.2; if(Math.hypot(this.targetX-this.x, this.targetY-this.y)<this.speed) { this.isDead=true; pools.push(new BucketPool(this.targetX, this.targetY, this.targetEnemy, this.type)); playEffectSound(breakSound); } }
+        update() { this.x+=this.dx; this.y+=this.dy; this.spin+=0.2; if(Math.hypot(this.targetX-this.x, this.targetY-this.y)<this.speed) { this.isDead=true; pools.push(new BucketPool(this.targetX, this.targetY, this.targetEnemy, this.type)); effects.play('break'); } }
         draw() { ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.spin); let i=this.type===1?fishBucketImg:(this.type===2?snowImg:lavaImg); if(i.complete&&i.naturalWidth>0) ctx.drawImage(i,-42.5,-42.5,85,85); else { ctx.fillStyle=this.type===1?"#4AA0":(this.type===2?"#FFF":"#F40"); ctx.beginPath(); ctx.arc(0,0,42.5,0,Math.PI*2); ctx.fill(); } ctx.restore(); }
     }
     
@@ -422,7 +416,7 @@
             this.x=x; this.y=y; this.isBlue=isBlue; this.dx=isBlue?-defaultSpeed:defaultSpeed; this.dy=(isBlue?-defaultSpeed:defaultSpeed)*0.8;
             this.radius=45; this.color=color; this.darkColor=darkColor; 
             this.maxHp = isBlue ? 300 : 100;
-            this.hp = this.maxHp;
+            this._hp = this.maxHp;
             this.isDead=false;
             this.electrifiedTimer=0; this.isPinned=false;
             this.angle=Math.atan2(this.dy,this.dx); this.angleToEnemy=0; this.isInvincible=false; this.weapon=null; this.stickState='idle'; this.stickTimer=0; this.stickAngleOffset=Math.PI/4; this.swingTrails=[]; this.freeHandLerp=0; this.isKnockedBack=false; this.bounceCount=0;
@@ -434,6 +428,18 @@
                 this.hook = { state: 0, x: this.x, y: this.y, dx: 0, dy: 0, path: [], pauseTimer: 0, life: 0, cooldown: 120 };
                 this.hookAngle = Math.random() * Math.PI * 2;
             }
+        }
+        get knockbackBounces() { return this.isKnockedBack ? this.bounceCount : 0; }
+        get hp() { return this._hp; }
+        set hp(value) {
+            const amount = Math.min(this._hp, this._hp - value);
+            this._hp = value;
+            if (!(amount > 0)) return;
+            // Save the actual contact point before physics moves the victim.
+            const lethal = value <= 0;
+            const prior = backdropHit;
+            if (prior && (prior.lethal !== lethal ? prior.lethal : prior.amount >= amount)) return;
+            backdropHit = { amount, x: this.x, y: this.y, lethal };
         }
         draw() {
             if(this.isDead) return;
@@ -453,17 +459,6 @@
             ctx.save(); ctx.rotate(this.angle); ctx.beginPath(); ctx.arc(0,0,this.radius,0,Math.PI*2); ctx.fillStyle=this.color; ctx.fill(); ctx.lineWidth=3; ctx.strokeStyle=this.darkColor; ctx.stroke(); ctx.closePath();
             if(this.burnTimer>0 && frameCount%10<5) { ctx.fillStyle="rgba(255,136,0,0.4)"; ctx.beginPath(); ctx.arc(0,0,this.radius,0,Math.PI*2); ctx.fill(); }
             
-            ctx.rotate(-this.angle);
-            ctx.font = '900 30px Arial, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.lineJoin = 'round';
-            ctx.lineWidth = 5;
-            ctx.strokeStyle = '#101010';
-            const hp = Math.ceil(Math.max(this.hp, 0));
-            ctx.strokeText(hp, 0, 2);
-            ctx.fillStyle = '#fff';
-            ctx.fillText(hp, 0, 2);
             ctx.restore();
             ctx.restore(); 
             
@@ -505,11 +500,16 @@
                 } else { ctx.fillStyle = "#A52A2A"; ctx.fillRect(0, -rodSize, 4, rodSize); }
                 ctx.restore(); ctx.restore();
             }
+            // Keep the label in front of the rod and its moving handle.
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            drawHealth(Math.ceil(Math.max(this.hp, 0)));
+            ctx.restore();
         }
         update(enemy) {
             if(this.hp<=0 && !this.isDead) {
-                this.isDead=true; if(this.stickState==='charging') stopCustomSound(chargeSound);
-                if(this.activePoisonSound){ this.activePoisonSound.pause(); this.activePoisonSound=null; } if(this.activeFreezeSound){ this.activeFreezeSound.pause(); this.activeFreezeSound=null; }
+                this.isDead=true; if(this.stickState==='charging') effects.stop('charge');
+                if(this.activePoisonSound){ effects.stop(this.activePoisonSound); this.activePoisonSound=null; } if(this.activeFreezeSound){ effects.stop(this.activeFreezeSound); this.activeFreezeSound=null; }
                 createDeathEffect(this.x, this.y, this.color); return; 
             }
             if(this.isDead) return;
@@ -517,26 +517,26 @@
             if(enemy && !enemy.isDead) { this.isInvincible=false; }
             else {
                 this.angleToEnemy+=0.02; this.isInvincible=true; this.poisonTimer=this.burnTimer=this.slowTimer=this.snowSlowTimer=this.freezeTimer=this.freezeAccum=0;
-                if(this.activePoisonSound){ this.activePoisonSound.pause(); this.activePoisonSound.currentTime=0; this.activePoisonSound=null; }
-                if(this.activeFreezeSound){ this.activeFreezeSound.pause(); this.activeFreezeSound.currentTime=0; this.activeFreezeSound=null; }
+                if(this.activePoisonSound){ effects.stop(this.activePoisonSound); this.activePoisonSound=null; }
+                if(this.activeFreezeSound){ effects.stop(this.activeFreezeSound); this.activeFreezeSound=null; }
             }
 
             for(let i=this.swingTrails.length-1; i>=0; i--) if(--this.swingTrails[i].life<=0) this.swingTrails.splice(i,1);
             if(this.poisonTimer>0) {
                 this.poisonTimer--; if(!this.isInvincible) this.hp-=0.015;
                 if(frameCount%6===0) particles.push({x:this.x+(Math.random()-0.5)*this.radius*1.5, y:this.y+(Math.random()-0.5)*this.radius, dx:(Math.random()-0.5), dy:-1.5-Math.random()*1.5, life:25+Math.random()*10, size:Math.random()*5+3, color:"rgba(68,170,0,0.8)"});
-                if(!this.activePoisonSound) { this.activePoisonSound=poisonSound.cloneNode(); this.activePoisonSound.loop=true; this.activePoisonSound.play().catch(e=>{}); }
-            } else if(this.activePoisonSound) { this.activePoisonSound.pause(); this.activePoisonSound.currentTime=0; this.activePoisonSound=null; }
+                if(!this.activePoisonSound) { this.activePoisonSound=effects.play('poison'); }
+            } else if(this.activePoisonSound) { effects.stop(this.activePoisonSound); this.activePoisonSound=null; }
             if(this.burnTimer>0) { this.burnTimer--; if(!this.isInvincible) this.hp-=0.02; if(frameCount%15===0) createHitEffect(this.x,this.y,"#F80",0.5); }
             if(this.snowSlowTimer>0) this.snowSlowTimer--; if(this.slowTimer>0) this.slowTimer--;
             if(this.electrifiedTimer>0) { this.electrifiedTimer--; if(this.electrifiedTimer%60===0) this.hp-=1; }
             if(this.freezeTimer>0) {
-                this.freezeTimer--; if(!this.activeFreezeSound) { this.activeFreezeSound=freezeSound.cloneNode(); this.activeFreezeSound.loop=true; this.activeFreezeSound.play().catch(e=>{}); }
-                if(this.weapon==='knockback_stick'&&this.stickState==='charging') { this.stickState='idle'; this.stickTimer=0; stopCustomSound(chargeSound); }
-            } else if(this.activeFreezeSound) { this.activeFreezeSound.pause(); this.activeFreezeSound.currentTime=0; this.activeFreezeSound=null; }
+                this.freezeTimer--; if(!this.activeFreezeSound) { this.activeFreezeSound=effects.play('freeze'); }
+                if(this.weapon==='knockback_stick'&&this.stickState==='charging') { this.stickState='idle'; this.stickTimer=0; effects.stop('charge'); }
+            } else if(this.activeFreezeSound) { effects.stop(this.activeFreezeSound); this.activeFreezeSound=null; }
             if(this.freezeAccum>0 && frameCount%3===0) this.freezeAccum--;
 
-            if(this.isPinned) { this.dx=0; this.dy=0; if(this.stickState==='charging'||this.stickState==='swinging'){stopCustomSound(chargeSound);} this.stickState='idle'; this.stickTimer=0; }
+            if(this.isPinned) { this.dx=0; this.dy=0; if(this.stickState==='charging'||this.stickState==='swinging'){effects.stop('charge');} this.stickState='idle'; this.stickTimer=0; }
 
             let amIPulled = (enemy && enemy.isBlue && enemy.hook && enemy.hook.state === 2);
 
@@ -545,7 +545,7 @@
                     this.stickState = 'idle';
                     this.stickTimer = 0;
                     this.triggerAttack = false;
-                    stopCustomSound(chargeSound);
+                    effects.stop('charge');
                 }
             }
 
@@ -577,7 +577,7 @@
                         if (this.triggerAttack) {
                             this.stickState = 'charging';
                             this.stickTimer = 0;
-                            playCustomSound(chargeSound);
+                            effects.play('charge');
                             this.triggerAttack = false;
                         } else {
                             this.stickAngleOffset += (0 - this.stickAngleOffset) * 0.1;
@@ -589,8 +589,8 @@
                         if (this.stickTimer >= CHARGE_TICKS) {
                             this.stickState = 'swinging';
                             this.stickTimer = 0;
-                            stopCustomSound(chargeSound);
-                            playCustomSound(swingSound);
+                            effects.stop('charge');
+                            effects.play('swing');
                         }
                     } else if (this.stickState === 'swinging') {
                         this.stickTimer++;
@@ -606,7 +606,7 @@
                                 enemy.dy = Math.sin(this.angle) * 35;
                                 enemy.hp -= 15;
                                 createHitEffect(enemy.x, enemy.y, "#B040FF", 3);
-                                playCustomSound(hitSound);
+                                effects.play('impact');
                                 hitStopTimer = 25;
                             }
                         }
@@ -643,7 +643,7 @@
                             h.state = 1; h.life = 0; h.pauseTimer = 0; h.path = [];
                             let aimAngle = this.hookAngle;
                             let speed = 8; h.dx = Math.cos(aimAngle) * speed; h.dy = Math.sin(aimAngle) * speed;
-                            playExternalSound(anglerMp3, 0.5);
+                            effects.play('cast');
                         }
                     } else if (h.state === 1) {
                         h.x += h.dx; h.y += h.dy; h.life++;
@@ -655,9 +655,11 @@
                         
                         if (hitWall) {
                             h.path.push({x: h.x, y: h.y});
-                            createHitEffect(h.x, h.y, "#AAAAAA"); playSound('bounce');
+                            createHitEffect(h.x, h.y, "#AAAAAA");
+                            effects.play('clang');
+                            effects.play('bounce');
                         } else if (Math.hypot(h.x - enemy.x, h.y - enemy.y) < enemy.radius) {
-                            h.state = 2; playSound('hit');
+                            h.state = 2; effects.play('hit');
                         } else if (h.life > 450) { h.state = 3; }
                     } else if (h.state === 2) { 
                         if (h.pauseTimer > 0) {
@@ -676,12 +678,12 @@
                                 if (h.path.length > 0) {
                                     h.x = targetX; h.y = targetY; h.path.pop(); 
                                     enemy.hp -= 7.0; h.pauseTimer = 10;
-                                    createHitEffect(h.x, h.y, "#FF4444", 2); playSound('heavyHit'); hitStopTimer = 15;
+                                    createHitEffect(h.x, h.y, "#FF4444", 2); effects.play('heavyHit'); hitStopTimer = 15;
                                 } else {
                                     h.x += Math.cos(pullAngle) * distToTarget; h.y += Math.sin(pullAngle) * distToTarget;
                                     if (h.path.length === 0 && Math.hypot(this.x - h.x, this.y - h.y) < this.radius + enemy.radius + 15) {
                                         h.state = 0; h.cooldown = 600; enemy.hp -= 2.0;
-                                        createHitEffect(enemy.x, enemy.y, "#FF3333"); playSound('hit');
+                                        createHitEffect(enemy.x, enemy.y, "#FF3333"); effects.play('hit');
                                         let pushAngle = Math.atan2(enemy.y - this.y, enemy.x - this.x);
                                         enemy.dx = Math.cos(pushAngle) * 12; enemy.dy = Math.sin(pushAngle) * 12;
                                         this.dx = Math.cos(pushAngle + Math.PI) * 4; this.dy = Math.sin(pushAngle + Math.PI) * 4;
@@ -710,7 +712,7 @@
                             if (h.path.length > 0) h.path.pop(); else { h.state = 0; h.cooldown = 480; }
                         } else {
                             h.x += Math.cos(pullAngle) * pullSpeed; h.y += Math.sin(pullAngle) * pullSpeed;
-                            if (Math.hypot(h.x - enemy.x, h.y - enemy.y) < enemy.radius) { h.state = 2; playSound('hit'); }
+                            if (Math.hypot(h.x - enemy.x, h.y - enemy.y) < enemy.radius) { h.state = 2; effects.play('hit'); }
                         }
                     }
                 } else {
@@ -741,7 +743,7 @@
                 
                 if(hw) {
                     if(this.isKnockedBack) {
-                        this.bounceCount--; if(!this.isInvincible) this.hp-=2; createHitEffect(this.x,this.y,"#FF5555",1.5); playSound('heavyHit'); hitStopTimer=15; 
+                        this.bounceCount--; if(!this.isInvincible) this.hp-=2; createHitEffect(this.x,this.y,"#FF5555",1.5); effects.play('heavyHit'); hitStopTimer=15;
                         if(this.bounceCount<=0 || this.hp<=0) { this.isKnockedBack=false; let sp=Math.hypot(this.dx,this.dy); if(sp>0){ this.dx=(this.dx/sp)*cm*6; this.dy=(this.dy/sp)*cm*6; } }
                     } 
                 }
@@ -766,11 +768,11 @@
     function resetGame() {
         clearInput();
         iconEffect.reset();
-        stopCustomSound(chargeSound);
-        for (const player of [player1, player2]) {
-            player.activePoisonSound?.pause();
-            player.activeFreezeSound?.pause();
-        }
+        backdrop.reset();
+        gridMotion.reset();
+        backdropHit = null;
+        effects.stop();
+        effects.unlock();
         player1 = new Ball(100, 275, "#22CC44", "#147A28", false); player1.weapon = 'knockback_stick';
         player2 = new Ball(450, 275, "#88CCFF", "#4488CC", true);
         let ryo = (Math.random()-0.5)*350, rsa = (Math.random()-0.5)*Math.PI*0.8;
@@ -792,7 +794,7 @@
 
         startDelayTimer = READY_TICKS;
         matchTime.hidden = true;
-        playCustomSound(readySound);
+        effects.play('ready');
     }
 
     function handleBodyCollisions() {
@@ -808,7 +810,7 @@
                 if(van>0 && collisionCooldown===0) {
                     if(player1.freezeTimer<=0){player1.dx-=van*nx; player1.dy-=van*ny;} if(player2.freezeTimer<=0){player2.dx+=van*nx; player2.dy+=van*ny;}
                     player1.hp-=COLLISION_DMG; createHitEffect(player1.x, player1.y); player2.hp-=COLLISION_DMG; createHitEffect(player2.x, player2.y);
-                    playSound('bounce'); collisionCooldown=5; 
+                    effects.play('bounce'); collisionCooldown=5;
                 }
             }
         }
@@ -832,7 +834,8 @@
             if(startDelayTimer === 0) {
                 gameStartTime = performance.now();
                 matchTime.hidden = false;
-                playCustomSound(fightSound); 
+                effects.stop('ready');
+                effects.play('fight');
             }
             return; 
         }
@@ -868,7 +871,7 @@
             const hp = Math.max(0, Math.ceil(p.hp));
             const percent = Math.min(100, hp / p.maxHp * 100);
             return `<div class="fighter">
-                <div class="fighter-hp"><span>${name}</span>
+                <div class="fighter-hp"><span>${name}:</span>
                     <span class="gauge" aria-hidden="true"><i style="width:${percent}%"></i></span>
                     <span aria-label="${hp} HP">${hp}</span>
                 </div>
@@ -964,9 +967,14 @@
 
         while (accumulator >= logicStep) {
             updateLogic();
+            backdrop.sample([player1, player2], backdropHit, frameCount * logicStep);
+            backdropHit = null;
             accumulator -= logicStep;
         }
 
+        const battleTime = frameCount * logicStep;
+        backdrop.paint(battleTime);
+        gridMotion.update(battleTime, hitStopTimer > 0);
         renderGraphics();
 
         animationFrame = requestAnimationFrame(animate);
@@ -982,7 +990,7 @@
         left.draw();
         right.draw();
     }
-    for (const image of [stickImg, fishingImg]) image.addEventListener('load', showPreview);
+    for (const image of [stickImg, fishingImg, healthLabels]) image.addEventListener('load', showPreview);
     document.fonts.ready.then(showPreview);
 
     function startGame() {
@@ -990,9 +998,9 @@
         startOverlay.style.display = 'none';
         restartButton.disabled = false;
         isStarted = true;
-        initAudio();
+        effects.unlock();
         lastTime = performance.now();
-        playCustomSound(readySound);
+        effects.play('ready');
         animationFrame = requestAnimationFrame(animate);
     }
 
@@ -1054,20 +1062,28 @@
     });
     restartButton.addEventListener('click', resetGame);
     window.addEventListener('blur', clearInput);
+    // Touch activation can arrive on release rather than pointerdown on mobile.
+    function resumeOnInput() {
+        if (battle.open && isStarted && audioCtx?.state !== 'running') effects.unlock();
+    }
+    for (const type of ['touchend', 'pointerup', 'click', 'keydown']) {
+        document.addEventListener(type, resumeOnInput, { capture: true, passive: true });
+    }
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden) clearInput();
+        if (!battle.open || !isStarted) return;
+        if (document.hidden) {
+            clearInput();
+            effects.pause();
+        } else effects.resume();
     });
     let pausedAt = 0;
-    let pausedSounds = [];
     function showBattle() {
         if (battle.open) return;
         battle.showModal();
-        drawBattleGrid(document.getElementById('grid'));
         if (!isStarted) return showPreview();
         lastTime = performance.now();
         if (gameStartTime) gameStartTime += lastTime - pausedAt;
-        for (const audio of pausedSounds) audio.play().catch(() => {});
-        pausedSounds = [];
+        effects.resume();
         animationFrame = requestAnimationFrame(animate);
     }
     document.getElementById('closeGame').addEventListener('click', () => battle.close());
@@ -1075,9 +1091,9 @@
         clearInput();
         cancelAnimationFrame(animationFrame);
         pausedAt = performance.now();
-        pausedSounds = [readySound, fightSound, chargeSound, player1.activePoisonSound, player1.activeFreezeSound]
-            .filter(audio => audio && !audio.paused);
-        for (const audio of pausedSounds) audio.pause();
+        backdrop.reset();
+        gridMotion.reset();
+        effects.pause();
         gameDetails.open = false;
         if (location.hash === '#play') history.replaceState(null, '', location.pathname + location.search);
     });
@@ -1094,7 +1110,6 @@
     window.addEventListener('resize', () => {
         if (layoutWidth !== window.innerWidth) releaseStick();
         layoutWidth = window.innerWidth;
-        if (battle.open) drawBattleGrid(document.getElementById('grid'));
     });
 
     function movementKey(event) {
