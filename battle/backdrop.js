@@ -3,9 +3,11 @@ const ArenaBackdropImpact = (() => {
   const MIN_LAUNCH_SPEED = 18;
   const ATTACK_MS = 58;
   const RELEASE_MS = 480;
-  const DURATION_MS = ATTACK_MS + RELEASE_MS;
-  const MERGE_MS = 170;
-  const WALL_GAP_MS = 230;
+  const HIT = { duration: ATTACK_MS + RELEASE_MS, reach: 2.8, mergeMs: 170 };
+  // Every rebound gets a short wave. Merge only its same-tick damage event.
+  const REBOUND = { duration: 300, reach: 1.8, mergeMs: 0 };
+  const MINOR_GAP_MS = 230;
+  const MAX_PULSES = 4;
 
   const clamp = value => Math.max(0, Math.min(1, value));
 
@@ -14,7 +16,8 @@ const ArenaBackdropImpact = (() => {
       return t * t * (3 - 2 * t);
   }
 
-  function envelope(age) {
+  function envelope(age, duration) {
+      age *= HIT.duration / duration;
       if (age < ATTACK_MS) return smooth(age / ATTACK_MS);
       return 1 - smooth((age - ATTACK_MS) / RELEASE_MS);
   }
@@ -81,7 +84,7 @@ const ArenaBackdropImpact = (() => {
       // A narrow jade glint follows the curved sections. Transparent stops leave
       // distant lines at rest and keep the title and HUD clear of a full-screen flash.
       for (const wave of waves) {
-          if (!wave.level) continue;
+          if (wave.level < 0.025) continue;
           const crest = wave.radius + amplitude * wave.level;
           const inner = Math.max(0, crest - span * 1.3);
           const outer = crest + span * 1.1;
@@ -125,6 +128,20 @@ const ArenaBackdropImpact = (() => {
           this.element.style.removeProperty('--arena-grid-hit-filter');
       }
 
+      addPulse(start, strength, x, y, profile) {
+          this.pulses.push({ start, strength, x, y, ...profile });
+          if (this.pulses.length > MAX_PULSES) this.pulses.shift();
+      }
+
+      knockbackWall(fighter, now) {
+          // Use the point on the struck wall, including the final bounce before recovery.
+          const { x, y, radius } = fighter;
+          const { width, height } = this.arena;
+          const wallX = x <= radius ? 0 : x >= width - radius ? width : x;
+          const wallY = y <= radius ? 0 : y >= height - radius ? height : y;
+          this.addPulse(now, fighter.bounceCount === 0 ? 0.9 : 0.76, wallX, wallY, REBOUND);
+      }
+
       sample(fighters, hit, now) {
           let strength = hit?.lethal ? 1 : Math.sqrt(clamp((hit?.amount ?? 0) / 16));
           let origin = hit;
@@ -163,18 +180,17 @@ const ArenaBackdropImpact = (() => {
           }
 
           if (!strength) return;
-          // Continuous wall rattles get one release, even on a long chain.
+          // Debounce minor damage. Knockback wall impacts have their own short pulse.
           const gap = now - this.lastContact;
           this.lastContact = now;
-          if (strength < 0.4 && gap < WALL_GAP_MS) return;
+          if (strength < 0.4 && gap < MINOR_GAP_MS) return;
           const last = this.pulses.at(-1);
-          if (last && now - last.start < MERGE_MS) {
-              // A landing followed by a wall impact is one beat. Keep its travelling phase.
+          if (last && now - last.start <= last.mergeMs) {
+              // Keep the travelling phase when several events describe one impact.
               last.strength = Math.max(last.strength, strength);
               return;
           }
-          this.pulses.push({ start: now, strength, x: origin.x, y: origin.y });
-          if (this.pulses.length > Math.ceil((DURATION_MS) / MERGE_MS)) this.pulses.shift();
+          this.addPulse(now, strength, origin.x, origin.y, HIT);
       }
 
       invalidate() {
@@ -206,14 +222,16 @@ const ArenaBackdropImpact = (() => {
       }
 
       paint(now) {
-          while (this.pulses.length && now - this.pulses[0].start >= DURATION_MS) {
-              this.pulses.shift();
+          // A short wall pulse can expire before the initial strike.
+          for (let i = this.pulses.length - 1; i >= 0; i--) {
+              const p = this.pulses[i];
+              if (now - p.start >= p.duration) this.pulses.splice(i, 1);
           }
           if (!this.pulses.length) return this.clear();
           const element = this.element;
           this.showing = true;
           if (this.reduced?.matches) {
-              const level = Math.max(...this.pulses.map(p => p.strength * envelope(now - p.start)));
+              const level = Math.max(...this.pulses.map(p => p.strength * envelope(now - p.start, p.duration)));
               this.opacity = null;
               this.invalidate();
               element.style.removeProperty('--arena-wave');
@@ -230,16 +248,16 @@ const ArenaBackdropImpact = (() => {
               const y = rect.height * clamp(p.y / this.arena.height);
               // Start at the first visible line outside the arena, even on a centre hit.
               const edge = Math.min(x, y, rect.width - x, rect.height - y);
-              const travel = 1 - (1 - clamp(age / DURATION_MS)) ** 2;
+              const travel = 1 - (1 - clamp(age / p.duration)) ** 2;
               return {
-                  age, level: p.strength * envelope(age),
+                  age, duration: p.duration, level: p.strength * envelope(age, p.duration),
                   x: rect.left - left + x, y: rect.top - top + y,
-                  radius: edge + grid.span * (0.25 + 2.8 * travel)
+                  radius: edge + grid.span * (0.25 + p.reach * travel)
               };
           });
           ctx.clearRect(0, 0, width, height);
           drawRipple(ctx, grid, width, height, waves);
-          const opacity = Math.max(...waves.map(({ age }) => smooth(age / 36) * smooth((DURATION_MS - age) / 125)));
+          const opacity = Math.max(...waves.map(({ age, duration }) => smooth(age / 36) * smooth((duration - age) / 125)));
           if (opacity !== this.opacity) {
               element.style.removeProperty('--arena-grid-hit-filter');
               element.style.setProperty('--arena-wave', opacity);
