@@ -88,7 +88,7 @@
     }
 
   </style>
-  <link rel="stylesheet" href="battle/battle.css?v=2">
+  <link rel="stylesheet" href="battle/battle.css?v=3">
 </head>
 <body>
   <div class="shooting-star star-1"></div>
@@ -144,13 +144,13 @@
               <div id="statusBar"></div>
             </div>
             <div class="base">
-              <img class="brand" src="logo.png" alt="OOO Simulation" width="112" height="112" draggable="false">
+              <img class="brand" src="battle/brand.webp" alt="OOO Simulation" width="112" height="112" draggable="false">
               <div id="touchControls" role="group" aria-label="Touch controls">
                 <div id="movePad" role="group" aria-label="Drag to move">
                   <div id="moveKnob"></div>
                 </div>
                 <button type="button" id="attackButton" aria-label="Auto-charge attack">
-                  <img id="stickImg" src="knockback stick.gif" alt="" draggable="false" onerror="this.hidden = true">
+                  <canvas id="stickButton" width="32" height="32" aria-hidden="true"></canvas>
                   <span id="attackLabel">ATTACK</span>
                 </button>
               </div>
@@ -210,7 +210,7 @@
   </div>
 
   <script src="battle/presentation.js?v=2"></script>
-  <script src="battle/backdrop.js"></script>
+  <script src="battle/backdrop.js?v=3"></script>
   <script src="battle/audio.js"></script>
   <script>
     // ===== ASCII 텍스트 (코드 들여쓰기 문제를 방지하고 완벽한 라인 정렬을 위해 배열로 수정) =====
@@ -301,7 +301,7 @@
     // ===== GAME SCRIPT =====
     const canvas = document.getElementById("gameCanvas"), ctx = canvas.getContext("2d");
     const loadImg = s => { let i = new Image(); i.src = s; return i; };
-    const stickImg = document.getElementById('stickImg'), fishBucketImg = loadImg('fish bucket.png'), snowImg = loadImg('snow.png'), lavaImg = loadImg('lava.png');
+    const stickImg = loadImg('battle/stick-frames.webp'), fishBucketImg = loadImg('fish bucket.png'), snowImg = loadImg('snow.png'), lavaImg = loadImg('lava.png');
     const fishingImg = loadImg('fishing.png'), fishing2Img = loadImg('fishing2.png');
     
     // The Shorts renderer draws 0–300 with 28px Arial Black and a 4px black stroke.
@@ -335,12 +335,12 @@
 
     let isGameOver = false;
     let isWin = false;
-    let gameStartTime = 0;
+    let gameStartTime = 0, nextClockUpdate = 0;
     let finalClearTime = 0;
     let unlockedAchievements = []; 
 
     const keys = { w: false, a: false, s: false, d: false };
-    const stick = { pointerId: null, x: 0, y: 0 };
+    const stick = { pointerId: null, x: 0, y: 0, box: null };
     const touchScreen = matchMedia('(any-pointer: coarse)');
     const gameDetails = document.getElementById('gameDetails');
     const battle = document.getElementById('battle');
@@ -399,12 +399,42 @@
         }
     }
 
+    // All 825 frames of the 20 fps glint share one 33 x 25 sprite sheet.
+    const buttonArt = document.getElementById('stickButton').getContext('2d');
+    let stickFrame = -1, sourceX = 0, sourceY = 0;
+    function updateStickFrame(now) {
+        const frame = Math.floor(now / 50) % 825;
+        if (!stickImg.naturalWidth || frame === stickFrame) return;
+        stickFrame = frame;
+        sourceX = (frame % 33) * 32;
+        sourceY = Math.floor(frame / 33) * 32;
+        if (touchScreen.matches) {
+            buttonArt.clearRect(0, 0, 32, 32);
+            buttonArt.drawImage(stickImg, sourceX, sourceY, 32, 32, 0, 0, 32, 32);
+        }
+    }
+
+    // Bake the soft glow once. Blurring every spark, hand and trail separately
+    // was especially expensive while charging on a high-density screen.
+    const chargeGlow = document.createElement('canvas');
+    chargeGlow.width = chargeGlow.height = 160;
+    {
+        const glow = chargeGlow.getContext('2d');
+        const halo = glow.createRadialGradient(80,80,0,80,80,80);
+        halo.addColorStop(0, '#b040ffff');
+        halo.addColorStop(.4, '#b040ff85');
+        halo.addColorStop(1, '#b040ff00');
+        glow.fillStyle = halo;
+        glow.fillRect(0,0,160,160);
+    }
+
     function drawStick() {
         if (stickImg.naturalWidth) {
-            ctx.drawImage(stickImg, 5, -120, 110, 110);
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(stickImg, sourceX, sourceY, 32, 32, 5, -120, 110, 110);
             return;
         }
-        // Keep the weapon visible while the large animated sprite is loading.
+        // Keep the weapon visible while the sprite is loading.
         for (let i = 0; i < 13; i++) {
             ctx.fillStyle = i % 2 ? '#9a6ca8' : '#693674';
             ctx.fillRect(12 + i * 7, -28 - i * 7, 11, 11);
@@ -448,9 +478,14 @@
                 for(let t of this.swingTrails) { ctx.save(); ctx.globalAlpha=(t.life/15)*0.4; ctx.translate(this.x,this.y); ctx.rotate(t.angle); ctx.translate(0,35); ctx.rotate(Math.PI/4); drawStick(); ctx.restore(); }
                 ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(bsa); 
                 if(this.stickState==='charging') {
-                    let cr=this.stickTimer/CHARGE_TICKS; ctx.shadowColor="#B040FF"; ctx.shadowBlur=15+cr*30; ctx.beginPath(); ctx.arc(80,35,15+Math.random()*25*cr,0,Math.PI*2); ctx.fillStyle=`rgba(180,50,255,${cr*0.8})`; ctx.fill(); ctx.lineWidth=2;
+                    const cr = this.stickTimer / CHARGE_TICKS;
+                    const radius = 40 + 46 * cr;
+                    ctx.globalAlpha = .35 + .55 * cr;
+                    ctx.drawImage(chargeGlow, 80-radius, 35-radius, radius*2, radius*2);
+                    ctx.globalAlpha = 1;
+                    ctx.beginPath(); ctx.arc(80,35,15+Math.random()*25*cr,0,Math.PI*2); ctx.fillStyle=`rgba(180,50,255,${cr*0.8})`; ctx.fill(); ctx.lineWidth=2;
                     for(let i=0;i<5;i++) { let ea=Math.random()*Math.PI*2, ed=70-cr*50; ctx.beginPath(); ctx.moveTo(80+Math.cos(ea)*ed, 35+Math.sin(ea)*ed); ctx.lineTo(80,35); ctx.strokeStyle=`rgba(220,100,255,${Math.random()*cr})`; ctx.stroke(); }
-                } else ctx.shadowBlur=0;
+                }
                 ctx.save(); ctx.translate(0,35); ctx.rotate(Math.PI/4); drawStick(); ctx.restore();
                 ctx.fillStyle=this.color; ctx.strokeStyle=this.darkColor; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(45,35,12,0,Math.PI*2); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.arc(45+(75-45)*this.freeHandLerp, -35+(35+35)*this.freeHandLerp, 12, 0, Math.PI*2); ctx.fill(); ctx.stroke(); ctx.restore(); 
             }
@@ -789,7 +824,7 @@
         isGameOver = false;
         isWin = false;
         finalClearTime = 0;
-        gameStartTime = 0;
+        gameStartTime = nextClockUpdate = 0;
         unlockedAchievements = [];
 
         startDelayTimer = READY_TICKS;
@@ -919,8 +954,12 @@
         ctx.restore(); 
 
         const elapsed = isGameOver ? finalClearTime : performance.now() - gameStartTime;
-        const clock = formatTime(elapsed);
-        if (matchTime.textContent !== clock) matchTime.textContent = clock;
+        // Keep the result exact without reflowing the toolbar at the display refresh rate.
+        if (elapsed >= nextClockUpdate || isGameOver) {
+            const clock = formatTime(elapsed);
+            if (matchTime.textContent !== clock) matchTime.textContent = clock;
+            nextClockUpdate = elapsed + 48;
+        }
 
         if (isGameOver) {
             ctx.fillStyle="rgba(0,0,0,0.63)";
@@ -975,6 +1014,7 @@
         const battleTime = frameCount * logicStep;
         backdrop.paint(battleTime);
         gridMotion.update(battleTime, hitStopTimer > 0);
+        updateStickFrame(currentTime);
         renderGraphics();
 
         animationFrame = requestAnimationFrame(animate);
@@ -984,6 +1024,7 @@
     // The randomized starting positions belong to the actual match only.
     function showPreview() {
         if (isStarted || !battle.open) return;
+        updateStickFrame(performance.now());
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         const left = Object.assign(Object.create(player1), { x: 115, y: 233, angle: -1.52 });
         const right = Object.assign(Object.create(player2), { x: 435, y: 233, hookAngle: Math.PI + .55 });
@@ -1011,7 +1052,7 @@
 
     function moveStick(event) {
         if (event.pointerId !== stick.pointerId) return;
-        const box = movePad.getBoundingClientRect();
+        const box = stick.box ??= movePad.getBoundingClientRect();
         const dx = event.clientX - box.left - box.width / 2;
         const dy = event.clientY - box.top - box.height / 2;
         const radius = box.width * .29;
@@ -1026,6 +1067,7 @@
     function releaseStick() {
         const id = stick.pointerId;
         stick.pointerId = null;
+        stick.box = null;
         stick.x = stick.y = 0;
         moveKnob.style.transform = '';
         if (id !== null && movePad.hasPointerCapture(id)) movePad.releasePointerCapture(id);
@@ -1080,6 +1122,9 @@
     function showBattle() {
         if (battle.open) return;
         battle.showModal();
+        backdrop.invalidate();
+        // Allocate the grid while waiting for START, away from the first impact.
+        requestAnimationFrame(() => { if (battle.open) backdrop.prepare(); });
         if (!isStarted) return showPreview();
         lastTime = performance.now();
         if (gameStartTime) gameStartTime += lastTime - pausedAt;
@@ -1108,6 +1153,8 @@
     if (location.hash === '#play') gameDetails.open = true;
     let layoutWidth = window.innerWidth;
     window.addEventListener('resize', () => {
+        stick.box = null;
+        backdrop.invalidate();
         if (layoutWidth !== window.innerWidth) releaseStick();
         layoutWidth = window.innerWidth;
     });
