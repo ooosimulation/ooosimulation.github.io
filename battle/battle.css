@@ -20,6 +20,7 @@
 #gameDetails summary .play-mark { color: #37f25d; flex-shrink: 0; }
 #gameDetails summary:hover { color: #a5ffb5; }
 html:has(#battle[open]) { overflow: hidden; }
+body:has(#battle[open]) .shooting-star { animation-play-state: paused; }
 #battle {
   --green: #2af348;
   --blue: #61baff;
@@ -145,7 +146,7 @@ html:has(#battle[open]) { overflow: hidden; }
 .toolbar svg { width: 23px; fill: currentColor; }
 .toolbar button:hover, .toolbar button:focus-visible { opacity: 1; }
 #restartButton:disabled { visibility: hidden; pointer-events: none; }
-#matchTime { font-size: clamp(9px, 1.3dvh, 14px); color: #e6e6e6; }
+#matchTime { contain: layout; width: 9em; font-size: clamp(9px, 1.3dvh, 14px); color: #e6e6e6; }
 
 #gameContainer {
   width: var(--field);
@@ -272,7 +273,7 @@ kbd { display: inline-block; padding: .36em .46em; margin-right: .2em; border: 1
     background: url("attack.svg") center / contain no-repeat;
     text-shadow: 0 2px #2b0d55;
   }
-  #attackButton img {
+  #attackButton :is(img, #stickButton) {
     width: 46%; aspect-ratio: 1; image-rendering: pixelated;
     margin-bottom: 4%; pointer-events: none;
     filter: brightness(1.7) saturate(1.35) drop-shadow(0 2px #291139);
@@ -286,7 +287,7 @@ kbd { display: inline-block; padding: .36em .46em; margin-right: .2em; border: 1
     background: linear-gradient(to right, white var(--charge), #2d1443 var(--charge));
     box-shadow: 0 0 0 1px #2d1443;
   }
-  #attackButton:is([data-state="charging"], [data-state="cooldown"]) img { width: 41%; margin-top: -6%; }
+  #attackButton:is([data-state="charging"], [data-state="cooldown"]) :is(img, #stickButton) { width: 41%; margin-top: -6%; }
 }
 
 @media (any-pointer: coarse) and (min-aspect-ratio: 6/5),

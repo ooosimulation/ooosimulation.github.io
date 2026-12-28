@@ -1,4 +1,4 @@
-// Same renderer as src/renderers/ArenaBackdropImpact.js in the Shorts project.
+// Shorts impact timing and shape, with a bounded background surface for the web game.
 const ArenaBackdropImpact = (() => {
   const MIN_LAUNCH_SPEED = 18;
   const ATTACK_MS = 58;
@@ -23,19 +23,25 @@ const ArenaBackdropImpact = (() => {
   function gridLayer(element, width, height) {
       const css = getComputedStyle(element, '::after');
       const cell = parseFloat(css.backgroundSize);
-      const matrix = css.transform === 'none' ? new DOMMatrix() : new DOMMatrix(css.transform);
       const line = Math.min(2, cell / 120);
+      const drift = element.getAnimations?.({subtree:true}).find(animation =>
+          animation.animationName === 'arena-backdrop-drift' &&
+          animation.effect?.getTiming().direction === 'normal');
       return {
           cell, line, span: Math.min(cell, width / 4, height / 4),
           ink: css.getPropertyValue('--grid-ink').trim(),
-          x: (width + cell + line) / 2 + matrix.m41,
-          y: (height + line) / 2 + matrix.m42
+          drift, duration: drift?.effect.getTiming().duration,
+          originX: (width + cell + line) / 2, originY: (height + line) / 2
       };
   }
 
   function drawRipple(ctx, grid, width, height, waves) {
-      const { x, y, cell, line, span, ink } = grid;
-      const stride = Math.max(5, cell / 24);
+      const { cell, line, span, ink, drift, duration } = grid;
+      // The front CSS layer travels two cells left and one up per cycle.
+      // Reading its clock avoids computing pseudo-element styles on every hit frame.
+      const phase = duration ? (drift.currentTime % duration) / duration : 0;
+      const x = grid.originX - 2 * cell * phase, y = grid.originY - cell * phase;
+      const stride = Math.max(8, cell / 15);
       const pad = cell * 0.34;
       const path = new Path2D();
       const total = waves.reduce((sum, wave) => sum + wave.level, 0);
@@ -45,7 +51,8 @@ const ArenaBackdropImpact = (() => {
       // The small tangential component keeps the bend visible along the arena sides.
       function point(px, py, first) {
           let dx = 0, dy = 0;
-          for (const wave of waves) {
+          for (let i = 0; i < waves.length; i++) {
+              const wave = waves[i];
               const u = px - wave.x, v = py - wave.y;
               const r = Math.sqrt(u * u + v * v + 1);
               const phase = (r - wave.radius) / span;
@@ -113,6 +120,7 @@ const ArenaBackdropImpact = (() => {
       clear() {
           if (!this.showing) return;
           this.showing = false;
+          this.opacity = null;
           this.element.style.removeProperty('--arena-wave');
           this.element.style.removeProperty('--arena-grid-hit-filter');
       }
@@ -169,24 +177,53 @@ const ArenaBackdropImpact = (() => {
           if (this.pulses.length > Math.ceil((DURATION_MS) / MERGE_MS)) this.pulses.shift();
       }
 
+      invalidate() {
+          this.surface = null;
+      }
+
+      prepare() {
+          if (this.surface || this.reduced?.matches) return;
+          const element = this.element;
+          const { width, height, left, top } = element.getBoundingClientRect();
+          if (!width || !height) return;
+          const rect = this.arena.getBoundingClientRect();
+          const grid = gridLayer(element, width, height);
+          if (!this.canvas) {
+              this.canvas = document.createElement('canvas');
+              element.append(this.canvas);
+          }
+          // Only the moving background is downsampled. Keep the arena and HUD crisp.
+          const scale = Math.min(1, Math.sqrt(1000000 / (width * height)));
+          const w = Math.round(width * scale), h = Math.round(height * scale);
+          const canvas = this.canvas;
+          if (canvas.width !== w || canvas.height !== h) {
+              canvas.width = w;
+              canvas.height = h;
+          }
+          const ctx = canvas.getContext('2d');
+          ctx.setTransform(w / width, 0, 0, h / height, 0, 0);
+          this.surface = { ctx, grid, rect, width, height, left, top };
+      }
+
       paint(now) {
           while (this.pulses.length && now - this.pulses[0].start >= DURATION_MS) {
               this.pulses.shift();
           }
           if (!this.pulses.length) return this.clear();
           const element = this.element;
-          const { width, height, left, top } = element.getBoundingClientRect();
-          if (!width || !height || element.classList.contains('is-classic')) return this.clear();
           this.showing = true;
           if (this.reduced?.matches) {
               const level = Math.max(...this.pulses.map(p => p.strength * envelope(now - p.start)));
+              this.opacity = null;
+              this.invalidate();
               element.style.removeProperty('--arena-wave');
               element.style.setProperty('--arena-grid-hit-filter', `brightness(${1 + 0.24 * level})`);
               return;
           }
 
-          const grid = gridLayer(element, width, height);
-          const rect = this.arena.getBoundingClientRect();
+          this.prepare();
+          if (!this.surface) return this.clear();
+          const { ctx, grid, rect, width, height, left, top } = this.surface;
           const waves = this.pulses.map(p => {
               const age = now - p.start;
               const x = rect.width * clamp(p.x / this.arena.width);
@@ -200,24 +237,14 @@ const ArenaBackdropImpact = (() => {
                   radius: edge + grid.span * (0.25 + 2.8 * travel)
               };
           });
-          if (!this.canvas) {
-              this.canvas = document.createElement('canvas');
-              element.append(this.canvas);
-          }
-          const canvas = this.canvas;
-          const dpr = Math.min(2, window.devicePixelRatio || 1);
-          const w = Math.round(width * dpr), h = Math.round(height * dpr);
-          if (canvas.width !== w || canvas.height !== h) {
-              canvas.width = w;
-              canvas.height = h;
-          }
-          const ctx = canvas.getContext('2d');
-          ctx.setTransform(w / width, 0, 0, h / height, 0, 0);
           ctx.clearRect(0, 0, width, height);
           drawRipple(ctx, grid, width, height, waves);
           const opacity = Math.max(...waves.map(({ age }) => smooth(age / 36) * smooth((DURATION_MS - age) / 125)));
-          element.style.removeProperty('--arena-grid-hit-filter');
-          element.style.setProperty('--arena-wave', opacity);
+          if (opacity !== this.opacity) {
+              element.style.removeProperty('--arena-grid-hit-filter');
+              element.style.setProperty('--arena-wave', opacity);
+              this.opacity = opacity;
+          }
       }
   };
 })();
@@ -227,8 +254,14 @@ function createGridMotion(element) {
     let animations = null, resumeAt;
     function setRate(rate) {
         for (const animation of animations) {
+            // A zero playback rate rewinds CSS animations to frame zero in WebKit.
+            if (rate === 0) {
+                if (animation.playState !== 'paused') animation.pause();
+                continue;
+            }
             if (animation.updatePlaybackRate) animation.updatePlaybackRate(rate);
             else animation.playbackRate = rate;
+            if (animation.playState === 'paused') animation.play();
         }
     }
     function reset() {
