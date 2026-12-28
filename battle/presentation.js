@@ -45,11 +45,12 @@ function createIconEffect() {
     if (!img.naturalWidth || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const box = canvas.getBoundingClientRect(), bounds = img.getBoundingClientRect();
     const scale = canvas.width / box.width;
-    const size = bounds.width * scale / 8;
+    const tileWidth = bounds.width * scale / 8, tileHeight = bounds.height * scale / 8;
     const pieces = Array.from({length: 64}, (_, i) => {
       const col = i % 8, row = Math.floor(i / 8);
       return {
-        col, row, x: (bounds.left - box.left) * scale + col * size, y: (bounds.top - box.top) * scale + row * size,
+        col, row, x: (bounds.left - box.left) * scale + col * tileWidth,
+        y: (bounds.top - box.top) * scale + row * tileHeight,
         vx: (col - 3.5) * 33 + Math.random() * 200 - 100,
         vy: (row - 3.5) * 32 + Math.random() * 160 - 230
       };
@@ -64,7 +65,7 @@ function createIconEffect() {
       for (const p of pieces) {
         const iw = img.naturalWidth / 8, ih = img.naturalHeight / 8;
         ctx.drawImage(img, p.col * iw, p.row * ih, iw, ih, p.x + t * p.vx,
-          p.y + t * p.vy + t * t * 230, size * (1 - t), size * (1 - t));
+          p.y + t * p.vy + t * t * 230, tileWidth * (1 - t), tileHeight * (1 - t));
       }
       frame = requestAnimationFrame(draw);
     }

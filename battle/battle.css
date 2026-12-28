@@ -3,6 +3,11 @@
   src: url("CC-PixelSerif.ttf") format("truetype");
   font-display: swap;
 }
+@font-face {
+  font-family: "Minecraft Default";
+  src: url("MinecraftDefault-Regular.ttf") format("truetype");
+  font-display: swap;
+}
 
 .play-mark {
   display: inline-block;
@@ -57,6 +62,62 @@ html:has(#battle[open]) { overflow: hidden; }
   width: 100%; height: 100%;
   pointer-events: none;
 }
+.arena-backdrop {
+    overflow: hidden;
+    mask-image: radial-gradient(ellipse at center, #000 35%, rgb(0 0 0 / 60%));
+    filter: var(--arena-grid-hit-filter, none);
+}
+
+.arena-backdrop::before,
+.arena-backdrop::after {
+    --backdrop-grid-offset-x: calc(-1 * var(--backdrop-grid-width));
+    --backdrop-grid-offset-y: calc(-1 * var(--backdrop-grid-height));
+    content: "";
+    position: absolute;
+    /* Extend by the travel distance so the viewport stays covered as the grid drifts. */
+    inset: 0 var(--backdrop-grid-offset-x) var(--backdrop-grid-offset-y) 0;
+    background-image: linear-gradient(to right, var(--backdrop-grid-lines)),
+        linear-gradient(to bottom, var(--backdrop-grid-lines));
+    background-size: var(--backdrop-grid-width) var(--backdrop-grid-height);
+    background-position: center;
+    animation: arena-backdrop-drift 5s linear infinite;
+}
+
+.arena-backdrop > canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    opacity: var(--arena-wave, 0);
+}
+
+.arena-backdrop::before {
+    --backdrop-grid-width: calc(90px * var(--backdrop-grid-scale, 1));
+    --backdrop-grid-height: calc(151px * var(--backdrop-grid-scale, 1));
+    --grid-ink: #081c10;
+    --backdrop-grid-lines: transparent 0 25px, var(--grid-ink) 25px 26px, transparent 26px 100%;
+    animation-duration: calc(7s * var(--backdrop-grid-scale, 1));
+    animation-direction: reverse;
+}
+
+.arena-backdrop::after {
+    opacity: calc(1 - var(--arena-wave, 0));
+    --backdrop-grid-width: calc(120px * var(--backdrop-grid-scale, 1));
+    --backdrop-grid-height: var(--backdrop-grid-width);
+    --backdrop-grid-offset-x: calc(-2 * var(--backdrop-grid-width));
+    --grid-ink: #104326;
+    --backdrop-grid-lines: var(--grid-ink) 0 1px, #061a10 1px 2px, transparent 2px 100%;
+    animation-duration: calc(8s * var(--backdrop-grid-scale, 1));
+}
+
+@keyframes arena-backdrop-drift {
+    to { transform: translate(var(--backdrop-grid-offset-x), var(--backdrop-grid-offset-y)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arena-backdrop::before,
+    .arena-backdrop::after { animation: none; }
+}
+
 #battle::after {
   content: "";
   background: repeating-linear-gradient(transparent 0 2px, #00000014 2px 3px);
@@ -86,7 +147,6 @@ html:has(#battle[open]) { overflow: hidden; }
 #restartButton:disabled { visibility: hidden; pointer-events: none; }
 #matchTime { font-size: clamp(9px, 1.3dvh, 14px); color: #e6e6e6; }
 
-/* Relative to the white frame, the two item silhouettes are each about 1/5 wide. */
 #gameContainer {
   width: var(--field);
   flex: none;
@@ -95,17 +155,26 @@ html:has(#battle[open]) { overflow: hidden; }
 .match-icons {
   height: 30cqw;
   position: relative;
-  display: flex; justify-content: center; align-items: center; gap: 10%;
+  display: flex; justify-content: center; align-items: center;
 }
 .match-icons img {
-  width: 21%; height: auto;
+  position: absolute;
   image-rendering: pixelated;
   filter: brightness(1.2);
 }
-.match-icons img:first-child { filter: brightness(1.35) saturate(1.15); }
+/* Visible pixels are 152x152 in 160x160 and 13x14 in 16x16.
+   Both outlines occupy 21% of the field, 6% from the centre line. */
+.match-icons img:first-child {
+  width: 22.1053cqw; height: 22.1053cqw; right: 55.4474%;
+  filter: brightness(1.35) saturate(1.15);
+}
+.match-icons img:nth-child(2) {
+  width: 25.8462cqw; height: 24cqw; left: 52.7692%;
+}
 #fragments { position: absolute; width: 137.5%; height: auto; pointer-events: none; }
 #titleBar {
   display: grid; grid-template-columns: 1fr auto 1fr;
+  padding-inline: .75cqw;
   align-items: center;
   font: 7.5cqw/1 "Battle Title", "Press Start 2P", monospace;
   height: 7.6cqw;
@@ -144,6 +213,8 @@ html:has(#battle[open]) { overflow: hidden; }
 .hint { position: absolute; top: 86%; left: 0; right: 0; font-size: 2.65cqw; color: #ccc; }
 #statusBar {
   display: grid; grid-template-columns: 1fr 1fr;
+  font-family: "Minecraft Default", monospace;
+  letter-spacing: .06cqw;
   align-items: start; padding-top: 3.6cqw;
   height: 11cqw; position: relative;
 }
@@ -151,11 +222,11 @@ html:has(#battle[open]) { overflow: hidden; }
 .fighter + .fighter { color: var(--blue); }
 .fighter-hp {
   display: flex; align-items: center; justify-content: center;
-  gap: 1.4cqw; font-size: clamp(6px, 2.85cqw, 14px);
+  gap: 1.2cqw; font-size: max(9px, 3.35cqw);
 }
 .gauge { display: block; width: 12cqw; height: 1.85cqw; background: #303030; }
 .gauge i { display: block; height: 100%; background: currentColor; }
-.status-effects { font-size: clamp(6px, 2.28cqw, 11px); margin: 1.45cqw 0 0; line-height: 1.34; color: #eee; }
+.status-effects { font-size: max(7px, 2.48cqw); margin: 1.45cqw 0 0; line-height: 1.34; color: #eee; }
 .status-effects span { display: inline-block; }
 .normal { color: #b3b3b3; }
 
@@ -239,7 +310,7 @@ kbd { display: inline-block; padding: .36em .46em; margin-right: .2em; border: 1
   #matchTime { position: absolute; top: 54px; left: 0; font-size: 8px; }
   .match-icons { height: 23cqw; }
   #statusBar { height: 12cqw; }
-  .fighter-hp { gap: 1cqw; font-size: max(6px, 2.9cqw); }
+  .fighter-hp { gap: 1cqw; }
   .hint { display: none; }
   .keyboard { position: absolute; left: 4%; flex-direction: column; text-align: left; gap: 1em; }
 }
